@@ -16,7 +16,7 @@
 .account-choice:hover,.account-choice:focus-visible{border-color:var(--green);background:var(--mint)}
 .account-choice span{float:right;color:var(--green)}
 @media(max-width:550px){.account-choices{grid-template-columns:1fr}.account-choice{min-height:92px}}
-.menu-row{border:1px solid #d6dfd7;border-radius:12px;padding:12px;margin:10px 0}.menu-grip{touch-action:none;cursor:grab}.menu-tree{display:flex;gap:8px;flex-wrap:wrap}.menu-tree details{border:1px solid #d6dfd7;border-radius:12px;padding:10px}.menu-tree summary{cursor:pointer;padding:8px}.menu-tree button{margin:4px}.personal-dashboard-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}.personal-dashboard-grid>.box{min-width:0;margin:0;overflow-wrap:anywhere}.personal-dashboard-grid>.box strong{white-space:normal!important}.personal-dashboard-grid>.box h2{font-size:clamp(16px,1.7vw,22px)}@media(max-width:767px){.personal-dashboard-grid{grid-template-columns:1fr}}
+.menu-row{border:1px solid #d6dfd7;border-radius:12px;padding:12px;margin:10px 0}.menu-grip{touch-action:none;cursor:grab}.menu-tree{display:flex;gap:8px;flex-wrap:wrap}.menu-tree details{border:1px solid #d6dfd7;border-radius:12px;padding:10px}.menu-tree summary{cursor:pointer;padding:8px}.menu-tree button{margin:4px}.personal-dashboard-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}.personal-dashboard-grid>.box{min-width:0;margin:0;overflow-wrap:anywhere}.personal-dashboard-grid>.box strong{white-space:normal!important}.personal-dashboard-grid>.box h2{font-size:clamp(16px,1.7vw,22px)}@media(max-width:767px){.personal-dashboard-grid{grid-template-columns:1fr}}.personal-dashboard-grid.personal-four{grid-template-columns:repeat(4,minmax(0,1fr))}.personal-four strong{font-size:clamp(16px,2.4vw,28px)!important}.personal-four>.box{height:100%;box-sizing:border-box}@media(max-width:767px){.personal-dashboard-grid.personal-four{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <header><div><strong>🌾 สมุดบัญชีธุรกิจอ้อย</strong><small id="status" role="status">กำลังโหลดข้อมูล</small></div></header>
 <main><section class="hero"><div class="kicker">สมุดบัญชีส่วนตัว</div><h1 id="account-title">เลือกบัญชี</h1></section>
@@ -680,48 +680,44 @@ function personalView(){
   const gross=(p.payroll||[]).find(x=>/ก่อนหัก/.test(x.name));
   const deductions=(p.payroll||[]).filter(x=>x.amount<0);
   const monthSalary=rows.find(x=>x.kind==='income'&&/เงินเดือนสุทธิ/.test(x.name)),monthExtra=rows.find(x=>x.kind==='income'&&/ค่าฉ\.11/.test(x.name));
+  const now=today(), futureMonth=personalMonth>now.slice(0,7);
   const snapshot=p.openingDate&&Number.isFinite(p.openingCash);
-  const endMonth=new Date(personalMonth+'-01T12:00:00Z');endMonth.setUTCMonth(endMonth.getUTCMonth()+1);
-  const nextMonth=endMonth.toISOString().slice(0,7), now=today();
   const openingMonth=snapshot?p.openingDate.slice(0,7):'';
-  const validPeriod=snapshot&&personalMonth>=openingMonth;
-  const eligible=all.filter(x=>snapshot&&x.date>p.openingDate&&x.date<=now);
-  const prior=eligible.filter(x=>x.date.slice(0,7)<personalMonth);
-  const during=eligible.filter(x=>x.date.slice(0,7)===personalMonth);
-  const opening=validPeriod?Number(p.openingCash)+sum(prior,'income')-sum(prior,'expense'):null;
-  const cash=opening===null?null:opening+sum(during,'income')-sum(during,'expense');
-  const futureMonth=personalMonth>now.slice(0,7);
-  const statement=p.bankDecember?.month===personalMonth?p.bankDecember:null;
-  const statementIds=new Set(statement?.externalIds||[]);
-  const statementRows=actual.filter(x=>statementIds.has(x.id));
-  const statementIn=sum(statementRows,'income'),statementOut=sum(statementRows,'expense');
-  const reserve=pending+livingPending;
-  const gap=cash===null?null:cash-reserve;
-  body='<div class="personal-dashboard-grid"><div class="box"><h2>1. รายรับเดือนนี้ · '+esc(monthLabel)+'</h2>'+
-    (statement?line('เงินรับจากภายนอกผ่านธนาคาร',statementIn,'#18764b')+line('เงินกู้ (ไม่ใช่รายได้)',sum(statementRows.filter(x=>x.category==='loan'||/เงินกู้/.test(x.name)),'income'))+line('เงินรับอื่น รอจำแนก',statementIn-sum(statementRows.filter(x=>x.category==='loan'||/เงินกู้/.test(x.name)),'income'))+line('เงินรับเพิ่มหลังวันตั้งต้น',sum(during,'income'))+'<p class="muted">แยกเงินโอนบัญชีตัวเองแล้ว · เงินที่ได้รับก่อนวันตั้งต้นไม่บวกซ้ำ</p></div>':((monthSalary&&gross?line(gross.name,gross.amount)+deductions.map(x=>line(x.name,x.amount,'#a12d32')).join(''):'')+
-    (monthSalary?line('เงินเดือนหลังหัก',monthSalary.amount,'#18764b'):'')+
-    (monthExtra?line(monthExtra.name,monthExtra.amount,'#18764b'):'')+
-    otherIncome.map(x=>line(x.name,x.amount,'#18764b')).join('')+
-    big('รวมเงินรับสุทธิตามแผน (ยังไม่บวกเงินสด)',income,'#18764b')+
-    line('เงินรับจริงหลังยอดตั้งต้นในเดือนนี้',sum(during,'income'),'#18764b')+
-    '<p class="muted">เงินเดือนและเงินรับอื่นจะเพิ่มยอดเงินสดเมื่อบันทึกรับจริงเท่านั้น เงินที่ได้รับก่อนวันตั้งต้นไม่บวกซ้ำ</p></div>'))+
-    '<div class="box"><h2>2. รายการที่รอจ่ายทั้งหมด</h2>'+(statement?big('เงินจ่ายผ่านธนาคารที่บันทึกแล้ว',statementOut,'#a12d32')+line('เงินจ่ายเพิ่มหลังวันตั้งต้น',sum(during,'expense'))+'<p class="muted">รายการสลิปที่ยังจับคู่ไม่ได้ แสดงแยกในรายรับ–รายจ่าย</p>':'')+big('รวมยอดรอจ่ายเดือนนี้',pending+livingPending,'#a12d32')+
-    '<h3>ส่วนที่ 1 · หนี้สิน</h3>'+line('รวมค่างวดหนี้รอจ่าย',pending,'#a12d32')+
+  const bank=p.bankDecember, hasBank=bank&&/^\d{4}-\d{2}$/.test(bank.month)&&Number.isFinite(bank.openingBank)&&Array.isArray(bank.externalIds);
+  const bankIds=new Set(hasBank?bank.externalIds:[]);
+  const eligible=all.filter(x=>x.date<=now&&['income','expense'].includes(x.kind)&&x.category!=='transfer'&&x.category!=='internal_transfer'&&(!hasBank||x.date.slice(0,7)!==bank.month||bankIds.has(x.id)||x.channel==='cash'||!snapshot||x.date>p.openingDate||x.channel==='bank'));
+  const baseMonth=hasBank?bank.month:openingMonth;
+  const base=hasBank?bank.openingBank:snapshot?p.openingCash:null;
+  const ledger=eligible.filter(x=>hasBank?x.date.slice(0,7)>=baseMonth:snapshot&&x.date>p.openingDate);
+  const prior=ledger.filter(x=>x.date.slice(0,7)<personalMonth);
+  const during=ledger.filter(x=>x.date.slice(0,7)===personalMonth);
+  const opening=base!==null&&personalMonth>=baseMonth?base+sum(prior,'income')-sum(prior,'expense'):null;
+  const actualIn=sum(during,'income'),actualOut=sum(during,'expense');
+  const cash=opening===null?null:opening+actualIn-actualOut;
+  const reserve=pending+livingPending,gap=cash===null?null:cash-reserve;
+  const metricBox=(label,value,color)=>'<div class="box">'+(value===null?'<h2>'+esc(label)+'</h2><p class="muted">ยังไม่มีข้อมูล</p>':big(label,value,color))+'</div>';
+  body='<div class="personal-dashboard-grid personal-four">'+
+    metricBox(!hasBank&&personalMonth===openingMonth?'เงินตั้งต้น ณ '+date(p.openingDate):'เงินยกมาจากเดือนก่อน',opening,'#36765b')+
+    metricBox('เงินรับจริงเดือนนี้',actualIn,'#18764b')+
+    metricBox('เงินจ่ายแล้ว',actualOut,'#a12d32')+
+    metricBox(futureMonth?'เงินคงเหลือ (ยอดยกมาชั่วคราว)':'เงินคงเหลือจริงตามสมุด',cash,cash!==null&&cash<0?'#a12d32':'#18764b')+'</div>'+
+    '<div class="box"><h2>รายละเอียดเงินรับ–จ่าย</h2>'+
+    (opening===null?'':line('เงินยกมา / เงินตั้งต้น',opening))+
+    line('เงินรับผ่านธนาคาร / ช่องทางอื่น',sum(during.filter(x=>x.channel!=='cash'),'income'))+
+    line('เงินรับสด',sum(during.filter(x=>x.channel==='cash'),'income'))+
+    line('เงินกู้ (รวมในเงินรับ ไม่ใช่รายได้)',sum(during.filter(x=>x.category==='loan'||/เงินกู้/.test(x.name)),'income'))+
+    (opening===null?'':line('รวมเงินก่อนหักจ่าย',opening+actualIn))+
+    line('หักเงินจ่ายแล้ว',actualOut,'#a12d32')+
+    (cash===null?'':line('เงินคงเหลือตามสมุด',cash,'#18764b'))+
+    '<p class="muted">ไม่นับเงินโอนระหว่างบัญชีซ้ำ · รายการย้อนหลังที่ยังจับคู่ไม่ได้ไม่รวมในยอดกระทบธนาคาร · เงินรับตามแผนยังไม่ใช่เงินรับจริง'+(!hasBank&&personalMonth===openingMonth?' · ยอดรับจ่ายนับหลังวันตั้งต้นเท่านั้น':'')+'</p><button data-personal-tab="actual">ดูหรือเพิ่มรายการจริง</button></div>'+
+    '<div class="box"><h2>รายการรอจ่ายเดือนนี้</h2>'+big('รวมยอดรอจ่าย',reserve,'#a12d32')+
+    '<h3>หนี้สิน</h3>'+line('รวมค่างวดหนี้',pending,'#a12d32')+
     unpaid.map(x=>line(x.name+(x.amount===0?' (รอยืนยันยอด)':/ประมาณการ/.test(x.note||'')?' (ประมาณการ)':''),x.amount,'#a12d32')).join('')+
-    (unknown.length?'<p class="muted">ยอดหนี้รอยืนยัน '+unknown.length+' รายการ ยังไม่รวมในยอดข้างต้น</p>':'')+
-    '<h3>ส่วนที่ 2 · ค่าใช้จ่ายครัวเรือนและอื่น ๆ</h3>'+line('รวมค่าใช้จ่ายรอจ่าย',livingPending,'#a12d32')+
-    living.map(x=>line(x.name+(x.amount===0?' (รอยืนยันยอด)':''),x.amount,'#a12d32')).join('')+
-    '<p class="muted">เฉพาะรายการที่มีในแผนและยังไม่บันทึกชำระ ไม่หักสหกรณ์ซ้ำ · ยอดเดือนที่ข้อมูลไม่ครบอาจต่ำกว่าความจริง</p>'+
-    '<button data-personal-tab="plans">ดูรายการรับ / จ่าย</button></div>'+
-    '<div class="box"><h2>3. เงินคงเหลือ</h2>'+
-    (statement?line('เงินยกมาต้นเดือนตามธนาคาร',statement.openingBank)+line('เงินรับผ่านธนาคาร',statementIn)+line('เงินจ่ายผ่านธนาคาร',statementOut)+line('คงเหลือตามรายการธนาคาร',statement.openingBank+statementIn-statementOut)+line('ส่วนต่างจากยอดเงินที่ยืนยัน',statement.confirmedCash-(statement.openingBank+statementIn-statementOut)):'')+(opening===null?'<p>ยังไม่มีเงินตั้งต้นสำหรับช่วงนี้</p>':line(personalMonth===openingMonth?'เงินตั้งต้น ณ '+date(p.openingDate):futureMonth?'ยอดยกมาชั่วคราว (จากข้อมูลจริงล่าสุด)':'เงินยกมาจากเดือนก่อน',opening))+
-    line('เงินรับจริงหลังยอดตั้งต้น',sum(during,'income'),'#18764b')+
-    line('เงินจ่ายจริงหลังยอดตั้งต้น',sum(during,'expense'),'#a12d32')+
-    (cash===null?'':big(futureMonth?'ยอดเงินก่อนรับเงินเดือนใหม่ (ชั่วคราว)':'เงินคงเหลือจากรายการจริง',cash,cash>=0?'#18764b':'#a12d32'))+
-    line('กันเงินสำหรับรายการที่ยังรอจ่าย',reserve,'#a12d32')+
-    (gap===null?'':big('เงินเหลือหลังกันยอดรอจ่าย',gap,gap>=0?'#18764b':'#a12d32'))+
-    '<p class="muted">ไม่บวกเงินเดือนล่วงหน้า เดือนถัดไปยกยอดเงินจริงจากเดือนก่อนโดยอัตโนมัติ เมื่อยังไม่ถึงเดือนนั้นยอดยกมาอาจเปลี่ยนได้ · ยอดวันตั้งต้นถือว่ารวมรายการทั้งวันแล้ว</p></div></div>';
-
+    (unknown.length?'<p class="muted">มีหนี้รอยืนยันยอด '+unknown.length+' รายการ</p>':'')+
+    '<h3>ค่าใช้จ่ายครัวเรือนและอื่น ๆ</h3>'+line('รวมค่าใช้จ่ายรอจ่าย',livingPending,'#a12d32')+
+    living.map(x=>line(x.name,x.amount,'#a12d32')).join('')+
+    (gap===null?'':big('คาดว่าจะเหลือหลังกันยอดรอจ่าย',gap,gap>=0?'#18764b':'#a12d32'))+
+    '<p class="muted">ยอดรอจ่ายไม่ถูกหักจากเงินคงเหลือจริงจนกว่าจะบันทึกจ่าย · ยอดยกมาในเดือนอนาคตยังเปลี่ยนได้</p><button data-personal-tab="plans">ดูรายการรับ / จ่าย</button></div>';
  }
 
 
@@ -760,7 +756,7 @@ function personalView(){
  }
  if(personalTab==='actual'){
  const x=all.find(x=>x.id===personalEdit)||{};
- body='<div class="box"><h2>รายรับ–รายจ่ายจริง</h2>'+tiles([tile('รับจริง',sum(actual,'income'),'#18764b'),tile('จ่ายจริง',sum(actual,'expense'),'#a12d32')])+'<form data-form="personal-transaction"><label>วันที่<input type="date" name="date" required value="'+esc(x.date||today())+'"></label><label>ประเภท<select name="kind"><option value="expense" '+(x.kind!=='income'?'selected':'')+'>จ่าย</option><option value="income" '+(x.kind==='income'?'selected':'')+'>รับ</option></select></label><label>รายการ<input name="name" required value="'+esc(x.name||'')+'"></label><label>จำนวน<input type="number" name="amount" min="0.01" step="0.01" required value="'+esc(x.amount??'')+'"></label><label>หมายเหตุ<input name="note" value="'+esc(x.note||'')+'"></label><button class="primary">'+(personalEdit?'บันทึกการแก้ไข':'เพิ่มรายการ')+'</button>'+(personalEdit?'<button type="button" data-personal-tab="actual">ยกเลิก</button>':'')+'</form>'+table(actual,false)+'</div>';
+ body='<div class="box"><h2>รายรับ–รายจ่ายจริง</h2>'+tiles([tile('รับจริง',sum(actual,'income'),'#18764b'),tile('จ่ายจริง',sum(actual,'expense'),'#a12d32')])+'<form data-form="personal-transaction"><label>วันที่<input type="date" name="date" required value="'+esc(x.date||today())+'"></label><label>ประเภท<select name="kind"><option value="expense" '+(x.kind!=='income'?'selected':'')+'>จ่าย</option><option value="income" '+(x.kind==='income'?'selected':'')+'>รับ</option></select></label><label>ช่องทาง<select name="channel"><option value="" '+(!x.channel?'selected':'')+'>ไม่ระบุ</option><option value="bank" '+(x.channel==='bank'?'selected':'')+'>ธนาคาร</option><option value="cash" '+(x.channel==='cash'?'selected':'')+'>เงินสด</option></select></label><label>รายการ<input name="name" required value="'+esc(x.name||'')+'"></label><label>จำนวน<input type="number" name="amount" min="0.01" step="0.01" required value="'+esc(x.amount??'')+'"></label><label>หมายเหตุ<input name="note" value="'+esc(x.note||'')+'"></label><button class="primary">'+(personalEdit?'บันทึกการแก้ไข':'เพิ่มรายการ')+'</button>'+(personalEdit?'<button type="button" data-personal-tab="actual">ยกเลิก</button>':'')+'</form>'+table(actual,false)+'</div>';
  }
  if(personalTab==='plans')body='<div class="box"><h2>เพิ่มรายการรอรับ / จ่าย</h2><form data-form="personal-plan"><label>กำหนดวันที่<input type="date" name="date" required value="'+esc(personalMonth)+'-01"></label><label>ประเภท<select name="kind"><option value="expense">จ่าย</option><option value="income">รับ</option></select></label><label>หมวด<select name="category"><option value="debt">หนี้สิน</option><option value="living">ค่าใช้จ่ายทั่วไป</option><option value="income">เงินรับ</option></select></label><label>รายการ<input name="name" required></label><label>จำนวนเงิน<input type="number" name="amount" min="0.01" step="0.01" required></label><label>หมายเหตุ<input name="note"></label><button class="primary">เพิ่มแผน</button></form><h2>รายการรอบันทึก</h2>'+table(rows.filter(x=>!paid(x)),true)+'<h2>รายการบันทึกแล้ว</h2>'+table(rows.filter(paid),true)+'</div>';
  if(personalTab==='payroll')body='<div class="box"><h2>เงินเดือนและรายการหัก</h2>'+cards(p.payroll||[])+'<h2>แผนเงินรับเดือนนี้</h2>'+table(rows.filter(x=>x.kind==='income'),true)+'</div>';
