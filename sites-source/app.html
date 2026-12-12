@@ -16,7 +16,8 @@
 .account-choice:hover,.account-choice:focus-visible{border-color:var(--green);background:var(--mint)}
 .account-choice span{float:right;color:var(--green)}
 @media(max-width:550px){.account-choices{grid-template-columns:1fr}.account-choice{min-height:92px}}
-.menu-row{border:1px solid #d6dfd7;border-radius:12px;padding:12px;margin:10px 0}.menu-grip{touch-action:none;cursor:grab}.menu-tree{display:flex;gap:8px;flex-wrap:wrap}.menu-tree details{border:1px solid #d6dfd7;border-radius:12px;padding:10px}.menu-tree summary{cursor:pointer;padding:8px}.menu-tree button{margin:4px}</style>
+.menu-row{border:1px solid #d6dfd7;border-radius:12px;padding:12px;margin:10px 0}.menu-grip{touch-action:none;cursor:grab}.menu-tree{display:flex;gap:8px;flex-wrap:wrap}.menu-tree details{border:1px solid #d6dfd7;border-radius:12px;padding:10px}.menu-tree summary{cursor:pointer;padding:8px}.menu-tree button{margin:4px}.personal-dashboard-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}.personal-dashboard-grid>.box{min-width:0;margin:0;overflow-wrap:anywhere}.personal-dashboard-grid>.box strong{white-space:normal!important}.personal-dashboard-grid>.box h2{font-size:clamp(16px,1.7vw,22px)}@media(max-width:767px){.personal-dashboard-grid{grid-template-columns:1fr}}
+</style>
 <header><div><strong>🌾 สมุดบัญชีธุรกิจอ้อย</strong><small id="status" role="status">กำลังโหลดข้อมูล</small></div></header>
 <main><section class="hero"><div class="kicker">สมุดบัญชีส่วนตัว</div><h1 id="account-title">เลือกบัญชี</h1></section>
 <div class="toolbar" id="account-controls" hidden><button type="button" data-account="">กลับหน้าเลือกบัญชี</button><label hidden><span id="period-label">ปีงบ</span> <select id="season"></select></label><span class="muted" id="period"></span></div>
@@ -683,7 +684,7 @@ function personalView(){
   const snapshot=p.openingDate&&Number.isFinite(p.openingCash);
   const since=all.filter(x=>snapshot&&x.date>p.openingDate&&x.date<=today());
   const cash=Number(p.openingCash||0)+sum(since,'income')-sum(since,'expense');
-  body='<div class="box"><h2>1. รายรับเดือนนี้ · '+esc(monthLabel)+'</h2>'+
+  body='<div class="personal-dashboard-grid"><div class="box"><h2>1. รายรับเดือนนี้ · '+esc(monthLabel)+'</h2>'+
     (monthSalary&&gross?line(gross.name,gross.amount)+deductions.map(x=>line(x.name,x.amount,'#a12d32')).join(''):'')+
     (monthSalary?line('เงินเดือนหลังหัก',monthSalary.amount,'#18764b'):'')+
     (monthExtra?line(monthExtra.name,monthExtra.amount,'#18764b'):'')+
@@ -701,7 +702,7 @@ function personalView(){
     big('เงินคงเหลือตามแผนหลังหักรายจ่ายทั้งเดือน',income-expense,income>=expense?'#18764b':'#a12d32')+
     '<p class="muted">รวมค่างวดและค่าใช้จ่ายทั่วไปทั้งเดือนแล้ว ไม่ใช่ยอดเงินในบัญชีจริง และยังไม่รวมยอดที่ไม่ทราบ</p>'+
     (snapshot?line('เงินสดล่าสุดจากยอดตั้งต้นและรายการหลัง '+date(p.openingDate),cash,cash>=0?'#18764b':'#a12d32'):'<p>ยังไม่ระบุยอดเงินสดตั้งต้น</p>')+
-    '<p class="muted">เงินสดคำนวณจากรายการจริงหลังวันตั้งต้นเท่านั้น ไม่บวกเงินรับล่วงหน้า ไม่หักหนี้ที่ยังไม่จ่าย และอาจไม่ตรงยอดธนาคารหากบันทึกไม่ครบ</p></div>';
+    '<p class="muted">เงินสดคำนวณจากรายการจริงหลังวันตั้งต้นเท่านั้น ไม่บวกเงินรับล่วงหน้า ไม่หักหนี้ที่ยังไม่จ่าย และอาจไม่ตรงยอดธนาคารหากบันทึกไม่ครบ</p></div></div>';
  }
 
 
