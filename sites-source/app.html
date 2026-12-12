@@ -649,7 +649,7 @@ document.addEventListener('pointerup',event=>{
 });
 
 
-let personalMonth=today().slice(0,7),personalTab='dashboard',personalEdit='';
+let personalMonth=today().slice(0,7),personalTab='dashboard',personalEdit='',personalTrend='actual';
 function personalView(){
  const p=db.personalFinance||{},rows=(p.plans||[]).filter(x=>x.month===personalMonth),all=p.transactions||[],actual=all.filter(x=>String(x.date).slice(0,7)===personalMonth);
  const sum=(a,k)=>a.filter(x=>x.kind===k).reduce((n,x)=>n+Number(x.amount||0),0);
@@ -704,6 +704,40 @@ function personalView(){
     '<p class="muted">เงินสดคำนวณจากรายการจริงหลังวันตั้งต้นเท่านั้น ไม่บวกเงินรับล่วงหน้า ไม่หักหนี้ที่ยังไม่จ่าย และอาจไม่ตรงยอดธนาคารหากบันทึกไม่ครบ</p></div>';
  }
 
+
+ if(personalTab==='dashboard'){
+  const fmt=n=>Math.round(n).toLocaleString('en-US');
+  const endMonth=personalMonth<=today().slice(0,7)?personalMonth:today().slice(0,7);
+  const months=Array.from({length:6},(_,i)=>{
+   const d=new Date(endMonth+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()-5+i);return d.toISOString().slice(0,7);
+  });
+  const stats=months.map(m=>{
+   const a=all.filter(x=>String(x.date).slice(0,7)===m&&x.kind==='expense'&&x.date<=today());
+   const b=(p.plans||[]).filter(x=>x.month===m&&x.kind==='expense');
+   return {m,actual:a.length?sum(a,'expense'):null,budget:b.length?sum(b,'expense'):null,partial:m===today().slice(0,7)};
+  });
+  const max=Math.max(1000,...stats.map(x=>Math.max(x.actual||0,personalTrend==='budget'?x.budget||0:0)));
+  const step=Math.max(1000,Math.ceil(max/4000)*1000),top=step*4;
+  const px=i=>65+i*66,py=n=>260-n/top*195;
+  const segments=[];let group=[];
+  stats.forEach((x,i)=>{if(x.actual===null){if(group.length)segments.push(group);group=[];}else group.push([px(i),py(x.actual)]);});if(group.length)segments.push(group);
+  const svg='<svg viewBox="0 0 430 310" width="100%" role="img" aria-label="ประวัติรายจ่ายย้อนหลัง 6 เดือน" style="display:block;max-width:760px;margin:auto"><defs><linearGradient id="personalTrendFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#36765b" stop-opacity=".22"/><stop offset="100%" stop-color="#36765b" stop-opacity="0"/></linearGradient></defs>'+
+    Array.from({length:5},(_,i)=>'<line x1="38" x2="420" y1="'+py(i*step)+'" y2="'+py(i*step)+'" stroke="#dce5df" stroke-dasharray="4 4"/><text x="32" y="'+(py(i*step)+4)+'" font-size="10" fill="#64748b" text-anchor="end">'+fmt(i*step)+'</text>').join('')+
+    segments.map(g=>'<path d="M'+g.map(q=>q.join(',')).join(' L')+' L'+g[g.length-1][0]+',260 L'+g[0][0]+',260 Z" fill="url(#personalTrendFill)"/><path d="M'+g.map(q=>q.join(',')).join(' L')+'" fill="none" stroke="#36765b" stroke-width="2.6" stroke-linejoin="round"/>').join('')+
+    stats.map((x,i)=>{
+     const prev=stats[i-1],diff=x.actual===null?null:personalTrend==='budget'?(x.budget===null?null:x.actual-x.budget):(!prev||prev.actual===null||x.partial?null:x.actual-prev.actual);
+     const delta=diff===null?'—':(diff>0?'+':'')+fmt(diff);
+     const label=x.actual===null?'ไม่มีข้อมูล':fmt(x.actual),y=x.actual===null?220:py(x.actual)-49;
+     return (x.actual===null?'':'<circle cx="'+px(i)+'" cy="'+py(x.actual)+'" r="5" fill="white" stroke="#36765b" stroke-width="2.5"/>')+
+      '<rect x="'+(px(i)-31)+'" y="'+y+'" width="62" height="39" rx="8" fill="white" stroke="#b6d2c4"/><text x="'+px(i)+'" y="'+(y+15)+'" fill="#245c46" font-size="11" text-anchor="middle" font-weight="bold">'+label+'</text><text x="'+px(i)+'" y="'+(y+29)+'" fill="'+(diff===null?'#777':diff>0?'#b91c1c':diff<0?'#18764b':'#777')+'" font-size="10" text-anchor="middle">'+delta+'</text><text x="'+px(i)+'" y="278" font-size="11" text-anchor="middle" fill="#475569">'+x.m.slice(5)+'</text><text x="'+px(i)+'" y="292" font-size="10" text-anchor="middle" fill="#64748b">'+(Number(x.m.slice(0,4))+543)+(x.partial?'*':'')+'</text>';
+    }).join('')+'</svg>';
+  const latest=stats[5];
+  body+='<div class="box"><h2>แนวโน้มรายจ่ายย้อนหลัง 6 เดือน</h2><div class="actions"><button data-personal-trend="actual" '+(personalTrend==='actual'?'class="primary"':'')+'>เทียบเดือนก่อน</button><button data-personal-trend="budget" '+(personalTrend==='budget'?'class="primary"':'')+'>เทียบงบ</button></div>'+svg+
+    '<p class="muted">ยอดจ่ายจริงจากรายการที่บันทึกแล้ว · ตัวเลขล่าง '+(personalTrend==='actual'?'ส่วนต่างจากเดือนก่อน (ไม่เทียบเดือนที่ยังไม่จบ)':'ส่วนต่างจากงบทั้งเดือน')+' · * เดือนยังไม่จบ · ไม่มีข้อมูลไม่ถือเป็นยอดศูนย์</p>'+
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px">'+(latest.budget===null?'<div class="muted">ยังไม่มีงบเดือนล่าสุด</div>':tile('งบเดือนล่าสุด',latest.budget))+
+    (latest.actual===null?'<div class="muted">ยังไม่มีรายการจ่ายจริง</div>':tile('จ่ายจริงที่บันทึก',latest.actual,'#36765b'))+
+    (latest.budget===null||latest.actual===null?'':tile('ส่วนต่างงบ (ยังไม่ใช่เงินประหยัด)',latest.budget-latest.actual,latest.budget>=latest.actual?'#18764b':'#a12d32'))+'</div><p class="muted">ยอดต่ำกว่างบอาจเกิดจากหนี้ยังไม่จ่ายหรือบันทึกไม่ครบ ไม่ใช่เงินที่ประหยัดได้จริง</p></div>';
+ }
  if(personalTab==='actual'){
  const x=all.find(x=>x.id===personalEdit)||{};
  body='<div class="box"><h2>รายรับ–รายจ่ายจริง</h2>'+tiles([tile('รับจริง',sum(actual,'income'),'#18764b'),tile('จ่ายจริง',sum(actual,'expense'),'#a12d32')])+'<form data-form="personal-transaction"><label>วันที่<input type="date" name="date" required value="'+esc(x.date||today())+'"></label><label>ประเภท<select name="kind"><option value="expense" '+(x.kind!=='income'?'selected':'')+'>จ่าย</option><option value="income" '+(x.kind==='income'?'selected':'')+'>รับ</option></select></label><label>รายการ<input name="name" required value="'+esc(x.name||'')+'"></label><label>จำนวน<input type="number" name="amount" min="0.01" step="0.01" required value="'+esc(x.amount??'')+'"></label><label>หมายเหตุ<input name="note" value="'+esc(x.note||'')+'"></label><button class="primary">'+(personalEdit?'บันทึกการแก้ไข':'เพิ่มรายการ')+'</button>'+(personalEdit?'<button type="button" data-personal-tab="actual">ยกเลิก</button>':'')+'</form>'+table(actual,false)+'</div>';
@@ -792,6 +826,7 @@ async function commit(next){
 }
 document.addEventListener('click',event=>{
  const b=event.target.closest('button');if(!b||!db||saving)return;
+ if(b.dataset.personalTrend){personalTrend=b.dataset.personalTrend;render();return;}
  if(b.dataset.personalTab){personalTab=b.dataset.personalTab;personalEdit='';render();return;}
  if(b.dataset.personalEdit){personalEdit=b.dataset.personalEdit;personalTab='actual';render();return;}
  if(b.dataset.personalDelete){if(!confirm('ลบรายการจริงนี้หรือไม่?'))return;const next=structuredClone(db);next.personalFinance.transactions=next.personalFinance.transactions.filter(x=>x.id!==b.dataset.personalDelete);personalEdit='';void commit(next);return;}
