@@ -673,6 +673,7 @@ function personalView(){
   const big=(label,value,color)=>'<div style="padding:14px 0"><div class="muted">'+esc(label)+'</div><strong style="font-size:clamp(24px,4vw,36px);color:'+color+'">'+money(value)+' บาท</strong></div>';
   const debt=x=>x.kind==='expense'&&(x.category==='debt'||(x.category!=='living'&&!/งบประมาณ/.test(x.note||'')&&obligations.some(o=>!isReceivable(o)&&(x.name===o.name||x.name.startsWith(o.name+' ')||o.name.startsWith(x.name+' ')))));
   const unpaid=rows.filter(x=>debt(x)&&!paid(x)),pending=sum(unpaid,'expense'),unknown=unpaid.filter(x=>x.amount===0);
+  const living=rows.filter(x=>x.kind==='expense'&&!debt(x)&&!paid(x)),livingPending=sum(living,'expense');
   const future=(p.plans||[]).filter(x=>x.month>=personalMonth&&debt(x)&&!paid(x));
   const otherIncome=rows.filter(x=>x.kind==='income'&&!/เงินเดือนสุทธิ|ค่าฉ\.11/.test(x.name));
   const gross=(p.payroll||[]).find(x=>/ก่อนหัก/.test(x.name));
@@ -688,14 +689,17 @@ function personalView(){
     (monthExtra?line(monthExtra.name,monthExtra.amount,'#18764b'):'')+
     otherIncome.map(x=>line(x.name,x.amount,'#18764b')).join('')+
     big('รวมเงินรับสุทธิตามแผน',income,'#18764b')+'<p class="muted">เงินรับคืนจากลูกหนี้ไม่ใช่รายได้จากงาน · รายรับตามแผนไม่ใช่ยอดรับจริง</p></div>'+
-    '<div class="box"><h2>2. หนี้สินที่รอจ่าย</h2>'+big('ค่างวดที่รอจ่ายในเดือนที่เลือก',pending,'#a12d32')+
+    '<div class="box"><h2>2. รายการที่รอจ่ายทั้งหมด</h2>'+big('รวมยอดรอจ่ายเดือนนี้',pending+livingPending,'#a12d32')+
+    '<h3>ส่วนที่ 1 · หนี้สิน</h3>'+line('รวมค่างวดหนี้รอจ่าย',pending,'#a12d32')+
     unpaid.map(x=>line(x.name+(x.amount===0?' (รอยืนยันยอด)':/ประมาณการ/.test(x.note||'')?' (ประมาณการ)':''),x.amount,'#a12d32')).join('')+
-    (unknown.length?'<p class="muted">ยอดรอยืนยัน '+unknown.length+' รายการ ยังไม่รวมในยอดข้างต้น</p>':'')+
-    '<p class="muted">เฉพาะค่างวดที่มีข้อมูลและยังไม่บันทึกชำระ ไม่รวมหนี้สหกรณ์ที่หักเงินเดือนแล้ว ไม่รวมค่าครองชีพ · ตารางงวดอนาคตอาจไม่ครบ</p>'+
-    line('ค่างวดที่ทราบตั้งแต่เดือนนี้เป็นต้นไป',sum(future,'expense'))+'<button data-personal-tab="plans">ดูรายการรับ / จ่าย</button></div>'+
+    (unknown.length?'<p class="muted">ยอดหนี้รอยืนยัน '+unknown.length+' รายการ ยังไม่รวมในยอดข้างต้น</p>':'')+
+    '<h3>ส่วนที่ 2 · ค่าใช้จ่ายครัวเรือนและอื่น ๆ</h3>'+line('รวมค่าใช้จ่ายรอจ่าย',livingPending,'#a12d32')+
+    living.map(x=>line(x.name+(x.amount===0?' (รอยืนยันยอด)':''),x.amount,'#a12d32')).join('')+
+    '<p class="muted">เฉพาะรายการที่มีในแผนและยังไม่บันทึกชำระ ไม่หักสหกรณ์ซ้ำ · ยอดเดือนที่ข้อมูลไม่ครบอาจต่ำกว่าความจริง</p>'+
+    '<button data-personal-tab="plans">ดูรายการรับ / จ่าย</button></div>'+
     '<div class="box"><h2>3. เงินคงเหลือ</h2>'+
-    big('เงินที่เหลือตามแผนหลังหักค่างวดทั้งเดือน',income-sum(rows.filter(debt),'expense'),income>=sum(rows.filter(debt),'expense')?'#18764b':'#a12d32')+
-    '<p class="muted">ยังไม่หักค่าใช้จ่ายครัวเรือนและยอดหนี้ที่ไม่ทราบ ไม่ใช่ยอดเงินในบัญชีจริง</p>'+
+    big('เงินคงเหลือตามแผนหลังหักรายจ่ายทั้งเดือน',income-expense,income>=expense?'#18764b':'#a12d32')+
+    '<p class="muted">รวมค่างวดและค่าใช้จ่ายทั่วไปทั้งเดือนแล้ว ไม่ใช่ยอดเงินในบัญชีจริง และยังไม่รวมยอดที่ไม่ทราบ</p>'+
     (snapshot?line('เงินสดล่าสุดจากยอดตั้งต้นและรายการหลัง '+date(p.openingDate),cash,cash>=0?'#18764b':'#a12d32'):'<p>ยังไม่ระบุยอดเงินสดตั้งต้น</p>')+
     '<p class="muted">เงินสดคำนวณจากรายการจริงหลังวันตั้งต้นเท่านั้น ไม่บวกเงินรับล่วงหน้า ไม่หักหนี้ที่ยังไม่จ่าย และอาจไม่ตรงยอดธนาคารหากบันทึกไม่ครบ</p></div>';
  }
