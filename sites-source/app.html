@@ -652,7 +652,7 @@ document.addEventListener('pointerup',event=>{
 
 let personalMonth=today().slice(0,7),personalTab='dashboard',personalEdit='',personalTrend='actual';
 function personalView(){
- const p=db.personalFinance||{},rows=(p.plans||[]).filter(x=>x.month===personalMonth),all=p.transactions||[],actual=all.filter(x=>String(x.date).slice(0,7)===personalMonth);
+ const p=db.personalFinance||{},rows=(p.plans||[]).filter(x=>x.month===personalMonth&&x.status!=='archived'),all=p.transactions||[],actual=all.filter(x=>String(x.date).slice(0,7)===personalMonth);
  const sum=(a,k)=>a.filter(x=>x.kind===k).reduce((n,x)=>n+Number(x.amount||0),0);
  const money=n=>Number(n||0).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
  const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?new Intl.DateTimeFormat('th-TH',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(v+'T00:00:00Z')):esc(v||'ไม่ระบุ');
@@ -691,17 +691,21 @@ function personalView(){
   const opening=validPeriod?Number(p.openingCash)+sum(prior,'income')-sum(prior,'expense'):null;
   const cash=opening===null?null:opening+sum(during,'income')-sum(during,'expense');
   const futureMonth=personalMonth>now.slice(0,7);
+  const statement=p.bankDecember?.month===personalMonth?p.bankDecember:null;
+  const statementIds=new Set(statement?.externalIds||[]);
+  const statementRows=actual.filter(x=>statementIds.has(x.id));
+  const statementIn=sum(statementRows,'income'),statementOut=sum(statementRows,'expense');
   const reserve=pending+livingPending;
   const gap=cash===null?null:cash-reserve;
   body='<div class="personal-dashboard-grid"><div class="box"><h2>1. รายรับเดือนนี้ · '+esc(monthLabel)+'</h2>'+
-    (monthSalary&&gross?line(gross.name,gross.amount)+deductions.map(x=>line(x.name,x.amount,'#a12d32')).join(''):'')+
+    (statement?line('เงินรับจากภายนอกผ่านธนาคาร',statementIn,'#18764b')+line('เงินกู้ (ไม่ใช่รายได้)',sum(statementRows.filter(x=>x.category==='loan'||/เงินกู้/.test(x.name)),'income'))+line('เงินรับอื่น รอจำแนก',statementIn-sum(statementRows.filter(x=>x.category==='loan'||/เงินกู้/.test(x.name)),'income'))+line('เงินรับเพิ่มหลังวันตั้งต้น',sum(during,'income'))+'<p class="muted">แยกเงินโอนบัญชีตัวเองแล้ว · เงินที่ได้รับก่อนวันตั้งต้นไม่บวกซ้ำ</p></div>':((monthSalary&&gross?line(gross.name,gross.amount)+deductions.map(x=>line(x.name,x.amount,'#a12d32')).join(''):'')+
     (monthSalary?line('เงินเดือนหลังหัก',monthSalary.amount,'#18764b'):'')+
     (monthExtra?line(monthExtra.name,monthExtra.amount,'#18764b'):'')+
     otherIncome.map(x=>line(x.name,x.amount,'#18764b')).join('')+
     big('รวมเงินรับสุทธิตามแผน (ยังไม่บวกเงินสด)',income,'#18764b')+
     line('เงินรับจริงหลังยอดตั้งต้นในเดือนนี้',sum(during,'income'),'#18764b')+
-    '<p class="muted">เงินเดือนและเงินรับอื่นจะเพิ่มยอดเงินสดเมื่อบันทึกรับจริงเท่านั้น เงินที่ได้รับก่อนวันตั้งต้นไม่บวกซ้ำ</p></div>'+
-    '<div class="box"><h2>2. รายการที่รอจ่ายทั้งหมด</h2>'+big('รวมยอดรอจ่ายเดือนนี้',pending+livingPending,'#a12d32')+
+    '<p class="muted">เงินเดือนและเงินรับอื่นจะเพิ่มยอดเงินสดเมื่อบันทึกรับจริงเท่านั้น เงินที่ได้รับก่อนวันตั้งต้นไม่บวกซ้ำ</p></div>'))+
+    '<div class="box"><h2>2. รายการที่รอจ่ายทั้งหมด</h2>'+(statement?big('เงินจ่ายผ่านธนาคารที่บันทึกแล้ว',statementOut,'#a12d32')+line('เงินจ่ายเพิ่มหลังวันตั้งต้น',sum(during,'expense'))+'<p class="muted">รายการสลิปที่ยังจับคู่ไม่ได้ แสดงแยกในรายรับ–รายจ่าย</p>':'')+big('รวมยอดรอจ่ายเดือนนี้',pending+livingPending,'#a12d32')+
     '<h3>ส่วนที่ 1 · หนี้สิน</h3>'+line('รวมค่างวดหนี้รอจ่าย',pending,'#a12d32')+
     unpaid.map(x=>line(x.name+(x.amount===0?' (รอยืนยันยอด)':/ประมาณการ/.test(x.note||'')?' (ประมาณการ)':''),x.amount,'#a12d32')).join('')+
     (unknown.length?'<p class="muted">ยอดหนี้รอยืนยัน '+unknown.length+' รายการ ยังไม่รวมในยอดข้างต้น</p>':'')+
@@ -710,7 +714,7 @@ function personalView(){
     '<p class="muted">เฉพาะรายการที่มีในแผนและยังไม่บันทึกชำระ ไม่หักสหกรณ์ซ้ำ · ยอดเดือนที่ข้อมูลไม่ครบอาจต่ำกว่าความจริง</p>'+
     '<button data-personal-tab="plans">ดูรายการรับ / จ่าย</button></div>'+
     '<div class="box"><h2>3. เงินคงเหลือ</h2>'+
-    (opening===null?'<p>ยังไม่มีเงินตั้งต้นสำหรับช่วงนี้</p>':line(personalMonth===openingMonth?'เงินตั้งต้น ณ '+date(p.openingDate):futureMonth?'ยอดยกมาชั่วคราว (จากข้อมูลจริงล่าสุด)':'เงินยกมาจากเดือนก่อน',opening))+
+    (statement?line('เงินยกมาต้นเดือนตามธนาคาร',statement.openingBank)+line('เงินรับผ่านธนาคาร',statementIn)+line('เงินจ่ายผ่านธนาคาร',statementOut)+line('คงเหลือตามรายการธนาคาร',statement.openingBank+statementIn-statementOut)+line('ส่วนต่างจากยอดเงินที่ยืนยัน',statement.confirmedCash-(statement.openingBank+statementIn-statementOut)):'')+(opening===null?'<p>ยังไม่มีเงินตั้งต้นสำหรับช่วงนี้</p>':line(personalMonth===openingMonth?'เงินตั้งต้น ณ '+date(p.openingDate):futureMonth?'ยอดยกมาชั่วคราว (จากข้อมูลจริงล่าสุด)':'เงินยกมาจากเดือนก่อน',opening))+
     line('เงินรับจริงหลังยอดตั้งต้น',sum(during,'income'),'#18764b')+
     line('เงินจ่ายจริงหลังยอดตั้งต้น',sum(during,'expense'),'#a12d32')+
     (cash===null?'':big(futureMonth?'ยอดเงินก่อนรับเงินเดือนใหม่ (ชั่วคราว)':'เงินคงเหลือจากรายการจริง',cash,cash>=0?'#18764b':'#a12d32'))+
@@ -769,7 +773,7 @@ function personalView(){
 }
 document.addEventListener('change',async event=>{
  const el=event.target;
- if(el.id==='personal-month'){personalMonth=el.value;render();}
+ if(el.id==='personal-month'&&el.value){personalMonth=el.value;render();}
  if(el.id==='personal-import'&&el.files[0]){
  try{const p=JSON.parse(await el.files[0].text());if(p.schema!=='personal-finance-v1'||!Array.isArray(p.plans)||!Array.isArray(p.transactions)||![...p.plans,...p.transactions].every(x=>x&&typeof x.id==='string'&&typeof x.name==='string'&&['income','expense'].includes(x.kind)&&Number.isFinite(x.amount)&&x.amount>=0))throw Error('format');
  const next=structuredClone(db);const old=next.personalFinance||{};const merge=(a,b)=>[...new Map([...a,...b].map(x=>[x.id,x])).values()];
