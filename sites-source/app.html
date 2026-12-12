@@ -51,7 +51,7 @@ function migrateFiscal(data){
 const now=new Date(today()+'T12:00:00');
 const defaultSeason=now.getFullYear()+543-(now.getMonth()<9?1:0);
 const householdYear=defaultSeason;
-const accountTitles={cane:'บัญชีไร่อ้อย',household:'บัญชีข้าว'};
+const accountTitles={cane:'บัญชีไร่อ้อย',household:'บัญชีข้าว',personal:'บัญชีครัวเรือน'};
 const householdTabs={householdHome:'ภาพรวม',household:'รายรับ–รายจ่าย'};
 const plannedSeasons=['2568','2569','2570','2571','2572'];
 const labels={home:'หน้าหลัก',ledger:'รายรับ–รายจ่าย',plots:'แปลงอ้อย',work:'ค่าแรง',quotas:'ทะเบียนและสรุปโควต้า',quota:'ตั๋วชั่งและเจ้าของอ้อย',debts:'หนี้และเงินค้าง',assets:'รถ',rates:'อัตราค่าแรงและค่าบริการ',history:'ต้นทุนย้อนหลัง',backup:'สำรองข้อมูล'};
@@ -647,6 +647,28 @@ document.addEventListener('pointerup',event=>{
  const next=structuredClone(db),items=next.menuSettings[account],item=items.find(x=>x.id===drag.id),other=items.find(x=>x.id===target.dataset.menuId);
  if(!item||!other||!canNest(items,item.id,other.parent||''))return;item.parent=other.parent||'';items.splice(items.indexOf(item),1);items.splice(items.indexOf(other),0,item);void commit(next);
 });
+
+let personalMonth=today().slice(0,7);
+function personalView(){
+ const p=db.personalFinance||{}, rows=(p.plans||[]).filter(x=>x.month===personalMonth), actual=(p.transactions||[]).filter(x=>x.date.slice(0,7)===personalMonth);
+ const sum=(a,k)=>a.filter(x=>x.kind===k).reduce((n,x)=>n+Number(x.amount||0),0);
+ const money=n=>Number(n).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const income=sum(rows,'income'),expense=sum(rows,'expense');
+ const tr=(x,planned)=>'<tr><td>'+esc(x.date||x.due||'ไม่ระบุ')+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.kind==='income'?'รับ':'จ่าย')+'</td><td>'+money(x.amount)+'</td><td>'+esc(x.note||'')+'</td>'+(planned?'<td>'+(x.kind==='expense'&&!actual.some(y=>y.planId===x.id)?'<button data-personal-pay="'+esc(x.id)+'">บันทึกจ่ายจริง</button>':actual.some(y=>y.planId===x.id)?'บันทึกแล้ว':'')+'</td>':'')+'</tr>';
+ return '<div class="box"><h2>บัญชีครัวเรือน</h2><label>เดือน<input type="month" id="personal-month" value="'+esc(personalMonth)+'"></label><p>เงินตั้งต้น ณ '+esc(p.openingDate||'ไม่ระบุ')+' : '+money(p.openingCash||0)+' บาท (ไม่ใช่รายได้)</p><p>แผนเงินรับ '+money(income)+' · แผนเงินจ่าย '+money(expense)+' · สุทธิ '+money(income-expense)+' บาท</p><p class="muted">งบประมาณไม่ใช่รายการจ่ายจริง · ยอดไม่ทราบไม่รวมในประมาณการ</p><label>นำเข้าข้อมูลครัวเรือน (เพิ่มเฉพาะส่วนนี้)<input type="file" id="personal-import" accept=".json,application/json"></label></div><div class="box"><h2>รายการที่ต้องรับ / จ่าย</h2><div class="table"><table><thead><tr><th>วันที่</th><th>รายการ</th><th>ประเภท</th><th>บาท</th><th>หมายเหตุ</th><th>จัดการ</th></tr></thead><tbody>'+rows.map(x=>tr(x,true)).join('')+'</tbody></table></div></div><div class="box"><h2>รายการจริง</h2><form data-form="personal-transaction"><label>วันที่<input type="date" name="date" required value="'+today()+'"></label><label>ประเภท<select name="kind"><option value="expense">จ่าย</option><option value="income">รับ</option></select></label><label>รายการ<input name="name" required></label><label>จำนวน<input type="number" name="amount" min="0.01" step="0.01" required></label><label>หมายเหตุ<input name="note"></label><button class="primary">บันทึก</button></form><div class="table"><table><thead><tr><th>วันที่</th><th>รายการ</th><th>ประเภท</th><th>บาท</th><th>หมายเหตุ</th></tr></thead><tbody>'+actual.map(x=>tr(x,false)).join('')+'</tbody></table></div></div><div class="box"><h2>รายละเอียดเงินรับและรายการหัก</h2>'+ (p.payroll||[]).map(x=>'<p>'+esc(x.name)+' : '+money(x.amount)+'</p>').join('')+'<h2>ทะเบียนหนี้และลูกหนี้ (ข้อมูลอ้างอิง)</h2>'+(p.obligations||[]).map(x=>'<p>'+esc(x.name)+' : '+money(x.amount)+' · '+esc(x.note||'')+'</p>').join('')+'</div>';
+}
+document.addEventListener('change',async event=>{
+ const el=event.target;
+ if(el.id==='personal-month'){personalMonth=el.value;render();}
+ if(el.id==='personal-import'&&el.files[0]){
+ try{const p=JSON.parse(await el.files[0].text());if(p.schema!=='personal-finance-v1'||!Array.isArray(p.plans)||!Array.isArray(p.transactions)||![...p.plans,...p.transactions].every(x=>x&&typeof x.id==='string'&&typeof x.name==='string'&&['income','expense'].includes(x.kind)&&Number.isFinite(x.amount)&&x.amount>=0))throw Error('format');
+ const next=structuredClone(db);const old=next.personalFinance||{};const merge=(a,b)=>[...new Map([...a,...b].map(x=>[x.id,x])).values()];
+ if(!confirm('เพิ่มข้อมูลเฉพาะบัญชีครัวเรือน โดยไม่แก้บัญชีอ้อยและข้าว?'))return;
+ next.personalFinance={...old,...p,plans:merge(old.plans||[],p.plans),transactions:merge(p.transactions,old.transactions||[])};await commit(next);
+ }catch{alert('ไฟล์บัญชีครัวเรือนไม่ถูกต้อง');}finally{el.value='';}
+ }
+});
+
 function render(){
  const screen=$('screen');
  const debtDetails=screen.querySelectorAll('[data-debt-group]');
@@ -656,13 +678,14 @@ function render(){
  $('tabs').hidden=!account;
  $('record-search').hidden=!account;
  $('search-query').value=recordSearch;
- if(account)renderSearch();
+ if(account&&account!=='personal')renderSearch();
  if(!account){
   $('tabs').innerHTML='';
   screen.innerHTML='<div class="account-choices">'+Object.entries(accountTitles).map(([id,title])=>
    '<button type="button" class="account-choice" data-account="'+id+'">'+title+' <span aria-hidden="true">›</span></button>').join('')+'</div>';
   return;
  }
+ if(account==='personal'){ $('account-controls').hidden=false; $('tabs').hidden=true; $('record-search').hidden=true; screen.innerHTML=personalView();return; }
  const isHousehold=account==='household';
  $('period-label').textContent='ปีงบ (ปีเริ่มต้น พ.ศ.)';
  const s=summary(),w=total(forSeason('work'),due),q=total(forSeason('quota'),quotaDue);
@@ -709,6 +732,12 @@ async function commit(next){
 }
 document.addEventListener('click',event=>{
  const b=event.target.closest('button');if(!b||!db||saving)return;
+ if(b.dataset.personalPay){
+ const p=db.personalFinance,row=p?.plans?.find(x=>x.id===b.dataset.personalPay);if(!row||p.transactions.some(x=>x.planId===row.id))return;
+ const a=prompt('ยอดจ่ายจริง (บาท)',String(row.amount));if(a===null)return;const amount=Number(a);if(!Number.isFinite(amount)||amount<=0)return alert('ยอดไม่ถูกต้อง');
+ const date=prompt('วันที่จ่ายจริง YYYY-MM-DD',today());if(!date||!fiscalYearOf(date)||date>today())return alert('วันที่ไม่ถูกต้อง');
+ const next=structuredClone(db);next.personalFinance.transactions.push({id:crypto.randomUUID(),planId:row.id,date,kind:'expense',name:row.name,amount,note:'ชำระตามแผน'});void commit(next);return;
+ }
  if(b.dataset.menuUp||b.dataset.menuDown){
   const next=structuredClone(db),items=next.menuSettings[account],id=b.dataset.menuUp||b.dataset.menuDown,item=items.find(x=>x.id===id);
   const siblings=items.filter(x=>(x.parent||'')===(item.parent||'')),index=siblings.indexOf(item),other=siblings[index+(b.dataset.menuUp?-1:1)];
@@ -749,6 +778,10 @@ document.addEventListener('click',event=>{
 document.addEventListener('submit',event=>{
  const k=event.target.dataset.form;if(!k)return;event.preventDefault();if(saving)return;
  const input=Object.fromEntries([...new FormData(event.target)].map(([key,value])=>[key,value.trim()]));
+ if(k==='personal-transaction'){
+ const amount=Number(input.amount);if(!input.name||!fiscalYearOf(input.date)||input.date>today()||!Number.isFinite(amount)||amount<=0||!['income','expense'].includes(input.kind))return alert('ตรวจข้อมูล');
+ const next=structuredClone(db);next.personalFinance??={schema:'personal-finance-v1',plans:[],transactions:[]};next.personalFinance.transactions.push({...input,amount,id:crypto.randomUUID()});void commit(next);return;
+ }
  if(['menu-add','menu-edit','menu-note'].includes(k)){
   const next=structuredClone(db),items=next.menuSettings[account];
   if(k==='menu-add'){if(!input.name)return;const id='custom-'+crypto.randomUUID();if(!['folder','page'].includes(input.type)||!canNest(items,id,input.parent))return;items.push({id,name:input.name.slice(0,80),type:input.type,parent:input.parent,hidden:false});}
