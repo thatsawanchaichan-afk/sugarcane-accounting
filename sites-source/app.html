@@ -648,14 +648,38 @@ document.addEventListener('pointerup',event=>{
  if(!item||!other||!canNest(items,item.id,other.parent||''))return;item.parent=other.parent||'';items.splice(items.indexOf(item),1);items.splice(items.indexOf(other),0,item);void commit(next);
 });
 
-let personalMonth=today().slice(0,7);
+
+let personalMonth=today().slice(0,7),personalTab='dashboard',personalEdit='';
 function personalView(){
- const p=db.personalFinance||{}, rows=(p.plans||[]).filter(x=>x.month===personalMonth), actual=(p.transactions||[]).filter(x=>x.date.slice(0,7)===personalMonth);
+ const p=db.personalFinance||{},rows=(p.plans||[]).filter(x=>x.month===personalMonth),all=p.transactions||[],actual=all.filter(x=>String(x.date).slice(0,7)===personalMonth);
  const sum=(a,k)=>a.filter(x=>x.kind===k).reduce((n,x)=>n+Number(x.amount||0),0);
- const money=n=>Number(n).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
- const income=sum(rows,'income'),expense=sum(rows,'expense');
- const tr=(x,planned)=>'<tr><td>'+esc(x.date||x.due||'ไม่ระบุ')+'</td><td>'+esc(x.name)+'</td><td>'+esc(x.kind==='income'?'รับ':'จ่าย')+'</td><td>'+money(x.amount)+'</td><td>'+esc(x.note||'')+'</td>'+(planned?'<td>'+(x.kind==='expense'&&!(p.transactions||[]).some(y=>y.planId===x.id)?'<button data-personal-pay="'+esc(x.id)+'">บันทึกจ่ายจริง</button>':(p.transactions||[]).some(y=>y.planId===x.id)?'บันทึกแล้ว':'')+'</td>':'')+'</tr>';
- return '<div class="box"><h2>บัญชีครัวเรือน</h2><label>เดือน<input type="month" id="personal-month" value="'+esc(personalMonth)+'"></label><p>เงินตั้งต้น ณ '+esc(p.openingDate||'ไม่ระบุ')+' : '+money(p.openingCash||0)+' บาท (ไม่ใช่รายได้)</p><p>แผนเงินรับ '+money(income)+' · แผนเงินจ่าย '+money(expense)+' · สุทธิ '+money(income-expense)+' บาท</p><p class="muted">งบประมาณไม่ใช่รายการจ่ายจริง · ยอดไม่ทราบไม่รวมในประมาณการ</p><label>นำเข้าข้อมูลครัวเรือน (เพิ่มเฉพาะส่วนนี้)<input type="file" id="personal-import" accept=".json,application/json"></label></div><div class="box"><h2>รายการที่ต้องรับ / จ่าย</h2><div class="table"><table><thead><tr><th>วันที่</th><th>รายการ</th><th>ประเภท</th><th>บาท</th><th>หมายเหตุ</th><th>จัดการ</th></tr></thead><tbody>'+rows.map(x=>tr(x,true)).join('')+'</tbody></table></div></div><div class="box"><h2>รายการจริง</h2><form data-form="personal-transaction"><label>วันที่<input type="date" name="date" required value="'+today()+'"></label><label>ประเภท<select name="kind"><option value="expense">จ่าย</option><option value="income">รับ</option></select></label><label>รายการ<input name="name" required></label><label>จำนวน<input type="number" name="amount" min="0.01" step="0.01" required></label><label>หมายเหตุ<input name="note"></label><button class="primary">บันทึก</button></form><div class="table"><table><thead><tr><th>วันที่</th><th>รายการ</th><th>ประเภท</th><th>บาท</th><th>หมายเหตุ</th></tr></thead><tbody>'+actual.map(x=>tr(x,false)).join('')+'</tbody></table></div></div><div class="box"><h2>รายละเอียดเงินรับและรายการหัก</h2>'+ (p.payroll||[]).map(x=>'<p>'+esc(x.name)+' : '+money(x.amount)+'</p>').join('')+'<h2>ทะเบียนหนี้และลูกหนี้ (ข้อมูลอ้างอิง)</h2>'+(p.obligations||[]).map(x=>'<p>'+esc(x.name)+' : '+money(x.amount)+' · '+esc(x.note||'')+'</p>').join('')+'</div>';
+ const money=n=>Number(n||0).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?new Intl.DateTimeFormat('th-TH',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(v+'T00:00:00Z')):esc(v||'ไม่ระบุ');
+ const monthLabel=new Intl.DateTimeFormat('th-TH',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(personalMonth+'-01T00:00:00Z'));
+ const income=sum(rows,'income'),expense=sum(rows,'expense'),paid=x=>all.some(y=>y.planId===x.id);
+ const menu=[['dashboard','หน้าหลัก'],['actual','รายรับ–รายจ่าย'],['plans','รายการที่ต้องรับ / จ่าย'],['payroll','เงินเดือนและรายรับ'],['debts','หนี้สิน'],['receivables','ลูกหนี้'],['summary','สรุปการเงิน'],['assets','ทรัพย์สิน'],['settings','ตั้งค่า']];
+ const tile=(label,value,color='inherit')=>'<div style="border:1px solid #dce5df;border-radius:12px;padding:14px;min-width:0"><div class="muted">'+esc(label)+'</div><strong style="font-size:1.3rem;color:'+color+'">'+money(value)+'</strong><div class="muted">บาท</div></div>';
+ const tiles=(items)=>'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px">'+items.join('')+'</div>';
+ const tr=(x,planned)=>'<tr><td>'+date(x.date||x.due)+'</td><td>'+esc(x.name)+'</td><td style="color:'+(x.kind==='income'?'#18764b':'#a12d32')+'">'+esc(x.kind==='income'?'รับ':'จ่าย')+'</td><td>'+money(x.amount)+'</td><td>'+esc(x.note||'')+'</td><td>'+(planned?(paid(x)?'บันทึกแล้ว':'<button data-personal-pay="'+esc(x.id)+'">'+(x.kind==='income'?'บันทึกรับจริง':'บันทึกจ่ายจริง')+'</button>'):'<button data-personal-edit="'+esc(x.id)+'">แก้ไข</button> <button data-personal-delete="'+esc(x.id)+'">ลบ</button>')+'</td></tr>';
+ const table=(a,planned)=>a.length?'<div class="table"><table><thead><tr><th>วันที่</th><th>รายการ</th><th>ประเภท</th><th>บาท</th><th>หมายเหตุ</th><th>จัดการ</th></tr></thead><tbody>'+a.map(x=>tr(x,planned)).join('')+'</tbody></table></div>':'<p class="muted">ไม่มีรายการในเดือนนี้</p>';
+ const card=(x)=>'<div style="border:1px solid #dce5df;border-radius:12px;padding:14px"><strong>'+esc(x.name)+'</strong><h3>'+money(x.amount)+' บาท</h3><p class="muted">'+esc(x.note||'')+'</p></div>';
+ const obligations=p.obligations||[],isReceivable=x=>/พี่ดิว|ลูกหนี้|เงินค้างรับ/.test(x.name||'');
+ const cards=a=>a.length?'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">'+a.map(card).join('')+'</div>':'<p class="muted">ยังไม่มีข้อมูล</p>';
+ const nav='<div class="box"><h2>บัญชีครัวเรือน</h2><label>เดือน · '+esc(monthLabel)+'<input type="month" id="personal-month" value="'+esc(personalMonth)+'"></label><div class="actions">'+menu.map(([id,name])=>'<button type="button" data-personal-tab="'+id+'" '+(personalTab===id?'class="primary"':'')+'>'+name+'</button>').join('')+'</div></div>';
+ let body='';
+ if(personalTab==='dashboard')body='<div class="box"><h2>ภาพรวม · '+esc(monthLabel)+'</h2>'+tiles([tile('เงินตั้งต้น ณ '+(p.openingDate||'ไม่ระบุ'),p.openingCash),tile('แผนเงินรับ',income,'#18764b'),tile('แผนเงินจ่าย',expense,'#a12d32'),tile('สุทธิตามแผน',income-expense,income>=expense?'#18764b':'#a12d32')])+'<p class="muted">เงินตั้งต้นไม่ใช่ยอดเงินสดปัจจุบัน · ยอดประมาณการไม่ใช่รายจ่ายจริง</p><h3>เมนูบัญชี</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">'+menu.slice(1).map(([id,name])=>'<button type="button" data-personal-tab="'+id+'" style="min-height:70px;border-radius:12px">'+name+' ›</button>').join('')+'</div></div>';
+ if(personalTab==='actual'){
+ const x=all.find(x=>x.id===personalEdit)||{};
+ body='<div class="box"><h2>รายรับ–รายจ่ายจริง</h2>'+tiles([tile('รับจริง',sum(actual,'income'),'#18764b'),tile('จ่ายจริง',sum(actual,'expense'),'#a12d32')])+'<form data-form="personal-transaction"><label>วันที่<input type="date" name="date" required value="'+esc(x.date||today())+'"></label><label>ประเภท<select name="kind"><option value="expense" '+(x.kind!=='income'?'selected':'')+'>จ่าย</option><option value="income" '+(x.kind==='income'?'selected':'')+'>รับ</option></select></label><label>รายการ<input name="name" required value="'+esc(x.name||'')+'"></label><label>จำนวน<input type="number" name="amount" min="0.01" step="0.01" required value="'+esc(x.amount??'')+'"></label><label>หมายเหตุ<input name="note" value="'+esc(x.note||'')+'"></label><button class="primary">'+(personalEdit?'บันทึกการแก้ไข':'เพิ่มรายการ')+'</button>'+(personalEdit?'<button type="button" data-personal-tab="actual">ยกเลิก</button>':'')+'</form>'+table(actual,false)+'</div>';
+ }
+ if(personalTab==='plans')body='<div class="box"><h2>รายการรอบันทึก</h2>'+table(rows.filter(x=>!paid(x)),true)+'<h2>รายการบันทึกแล้ว</h2>'+table(rows.filter(paid),true)+'</div>';
+ if(personalTab==='payroll')body='<div class="box"><h2>เงินเดือนและรายการหัก</h2>'+cards(p.payroll||[])+'<h2>แผนเงินรับเดือนนี้</h2>'+table(rows.filter(x=>x.kind==='income'),true)+'</div>';
+ if(personalTab==='debts')body='<div class="box"><h2>ทะเบียนหนี้ · ข้อมูลอ้างอิง</h2><p class="muted">ยอดค่างวดรวมและเงินต้นมีความหมายต่างกัน ไม่รวมยอดซ้ำกับทะเบียนหนี้เดิม</p>'+cards(obligations.filter(x=>!isReceivable(x)))+'</div>';
+ if(personalTab==='receivables')body='<div class="box"><h2>ลูกหนี้ · ข้อมูลอ้างอิง</h2>'+cards(obligations.filter(isReceivable))+'</div>';
+ if(personalTab==='assets')body='<div class="box"><h2>ทรัพย์สิน</h2>'+tile('เงินตั้งต้น',p.openingCash)+'<p class="muted">ยังไม่ใช่มูลค่าทรัพย์สินสุทธิทั้งหมด</p></div>';
+ if(personalTab==='summary')body='<div class="box"><h2>สรุปการเงินรายเดือน</h2><div class="table"><table><thead><tr><th>เดือน</th><th>แผนรับ</th><th>แผนจ่าย</th><th>สุทธิ</th></tr></thead><tbody>'+[...new Set((p.plans||[]).map(x=>x.month))].sort().map(m=>{const a=p.plans.filter(x=>x.month===m);return '<tr><td>'+esc(m)+'</td><td>'+money(sum(a,'income'))+'</td><td>'+money(sum(a,'expense'))+'</td><td>'+money(sum(a,'income')-sum(a,'expense'))+'</td></tr>';}).join('')+'</tbody></table></div></div>';
+ if(personalTab==='settings')body='<div class="box"><h2>ตั้งค่าและสำรองข้อมูล</h2><label>นำเข้าข้อมูลครัวเรือน (เพิ่มเฉพาะส่วนนี้)<input type="file" id="personal-import" accept=".json,application/json"></label><button data-export>ดาวน์โหลดสำรองทั้งระบบ</button></div>';
+ return nav+body;
 }
 document.addEventListener('change',async event=>{
  const el=event.target;
@@ -732,11 +756,14 @@ async function commit(next){
 }
 document.addEventListener('click',event=>{
  const b=event.target.closest('button');if(!b||!db||saving)return;
+ if(b.dataset.personalTab){personalTab=b.dataset.personalTab;personalEdit='';render();return;}
+ if(b.dataset.personalEdit){personalEdit=b.dataset.personalEdit;personalTab='actual';render();return;}
+ if(b.dataset.personalDelete){if(!confirm('ลบรายการจริงนี้หรือไม่?'))return;const next=structuredClone(db);next.personalFinance.transactions=next.personalFinance.transactions.filter(x=>x.id!==b.dataset.personalDelete);personalEdit='';void commit(next);return;}
  if(b.dataset.personalPay){
  const p=db.personalFinance,row=p?.plans?.find(x=>x.id===b.dataset.personalPay);if(!row||p.transactions.some(x=>x.planId===row.id))return;
- const a=prompt('ยอดจ่ายจริง (บาท)',String(row.amount));if(a===null)return;const amount=Number(a);if(!Number.isFinite(amount)||amount<=0)return alert('ยอดไม่ถูกต้อง');
- const date=prompt('วันที่จ่ายจริง YYYY-MM-DD',today());if(!date||!fiscalYearOf(date)||date>today())return alert('วันที่ไม่ถูกต้อง');
- const next=structuredClone(db);next.personalFinance.transactions.push({id:crypto.randomUUID(),planId:row.id,date,kind:'expense',name:row.name,amount,note:'ชำระตามแผน'});void commit(next);return;
+ const a=prompt('ยอดรับ / จ่ายจริง (บาท)',String(row.amount));if(a===null)return;const amount=Number(a);if(!Number.isFinite(amount)||amount<=0)return alert('ยอดไม่ถูกต้อง');
+ const date=prompt('วันที่รับ / จ่ายจริง YYYY-MM-DD',today());if(!date||!fiscalYearOf(date)||date>today())return alert('วันที่ไม่ถูกต้อง');
+ const next=structuredClone(db);next.personalFinance.transactions.push({id:crypto.randomUUID(),planId:row.id,date,kind:row.kind,name:row.name,amount,note:'บันทึกตามแผน'});void commit(next);return;
  }
  if(b.dataset.menuUp||b.dataset.menuDown){
   const next=structuredClone(db),items=next.menuSettings[account],id=b.dataset.menuUp||b.dataset.menuDown,item=items.find(x=>x.id===id);
@@ -758,7 +785,7 @@ document.addEventListener('click',event=>{
   recordSearch='';
   const target=b.dataset.account;
   if(target&&!Object.hasOwn(accountTitles,target))return;
-  account=target;if(account){selectedYears[account]=String(defaultSeason);overviewYears[account]=String(defaultSeason);}tab=account==='household'?'householdHome':'home';
+  account=target;if(account==='personal'){personalTab='dashboard';personalEdit='';}if(account){selectedYears[account]=String(defaultSeason);overviewYears[account]=String(defaultSeason);}tab=account==='household'?'householdHome':'home';
   edit=null;vehicleEntryKind='';debtPaymentId='';debtReferenceIndex=null;addingDebt=false;
   showSeasonOptions();render();return;
  }
@@ -780,7 +807,7 @@ document.addEventListener('submit',event=>{
  const input=Object.fromEntries([...new FormData(event.target)].map(([key,value])=>[key,value.trim()]));
  if(k==='personal-transaction'){
  const amount=Number(input.amount);if(!input.name||!fiscalYearOf(input.date)||input.date>today()||!Number.isFinite(amount)||amount<=0||!['income','expense'].includes(input.kind))return alert('ตรวจข้อมูล');
- const next=structuredClone(db);next.personalFinance??={schema:'personal-finance-v1',plans:[],transactions:[]};next.personalFinance.transactions.push({...input,amount,id:crypto.randomUUID()});void commit(next);return;
+ const next=structuredClone(db);next.personalFinance??={schema:'personal-finance-v1',plans:[],transactions:[]};const old=next.personalFinance.transactions.find(x=>x.id===personalEdit);if(old){Object.assign(old,input,{amount});}else next.personalFinance.transactions.push({...input,amount,id:crypto.randomUUID()});personalEdit='';void commit(next);return;
  }
  if(['menu-add','menu-edit','menu-note'].includes(k)){
   const next=structuredClone(db),items=next.menuSettings[account];
